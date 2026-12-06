@@ -46,6 +46,11 @@ jobs:
           fi
           test "$("$RUNNER_TEMP/argo" get --namespace argo --output json "$run_name" | jq -r .status.phase)" = Succeeded
           "$RUNNER_TEMP/argo" logs --namespace argo "$run_name" | grep -F "Giky review output preserved the exact synthetic amount and pricing condition."
+          kubectl create configmap --namespace argo giky-public-snapshot --from-file=catalog.json=catalog-fixture.json
+          configmap_run=$("$RUNNER_TEMP/argo" submit --namespace argo --output name --parameter inline-catalog= run-task.yaml)
+          timeout 300s "$RUNNER_TEMP/argo" wait --namespace argo "$configmap_run"
+          test "$("$RUNNER_TEMP/argo" get --namespace argo --output json "$configmap_run" | jq -r .status.phase)" = Succeeded
+          "$RUNNER_TEMP/argo" logs --namespace argo "$configmap_run" | grep -F "Giky review output preserved the exact synthetic amount and pricing condition."
           echo "Verified official catalog build and Argo v4.1.6 Kubernetes synthetic review."
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
