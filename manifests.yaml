@@ -18,16 +18,16 @@ spec:
         value: ''
       - name: inline-catalog
         value: ''
-  volumes:
-    - name: catalog
-      configMap:
-        name: '{{workflow.parameters.snapshot-configmap}}'
-        optional: true
-        items:
-          - key: catalog.json
-            path: catalog.json
   templates:
     - name: catalog-review
+      volumes:
+        - name: catalog
+          configMap:
+            name: '{{workflow.parameters.snapshot-configmap}}'
+            optional: true
+            items:
+              - key: catalog.json
+                path: catalog.json
       script:
         image: python:3.13-slim-bookworm
         command: [python3]

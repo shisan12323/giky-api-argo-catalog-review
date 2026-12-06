@@ -39,7 +39,11 @@ jobs:
           "$RUNNER_TEMP/argo" lint --offline manifests.yaml
           kubectl apply --server-side --namespace argo -f manifests.yaml
           run_name=$("$RUNNER_TEMP/argo" submit --namespace argo --output name run-task.yaml)
-          timeout 300s "$RUNNER_TEMP/argo" wait --namespace argo "$run_name"
+          if ! timeout 300s "$RUNNER_TEMP/argo" wait --namespace argo "$run_name"; then
+            "$RUNNER_TEMP/argo" get --namespace argo --output json "$run_name" |
+              jq '{phase:.status.phase,message:.status.message,nodes:[.status.nodes[]?|{displayName,phase,message}]}'
+            exit 1
+          fi
           test "$("$RUNNER_TEMP/argo" get --namespace argo --output json "$run_name" | jq -r .status.phase)" = Succeeded
           "$RUNNER_TEMP/argo" logs --namespace argo "$run_name" | grep -F "Giky review output preserved the exact synthetic amount and pricing condition."
           echo "Verified official catalog build and Argo v4.1.6 Kubernetes synthetic review."
