@@ -1,0 +1,13 @@
+{
+  "currency": "USD",
+  "models": [
+    {
+      "slug": "synthetic-product-shot",
+      "generationAvailable": false,
+      "prices": [
+        {"resolution": "720p", "amount": "0.123456", "unit": "second", "operation": "image-to-video", "duration": 5, "when": {"audio": false}},
+        {"resolution": "1080p", "amount": "0.345678", "unit": "second", "operation": "image-to-video", "duration": 5, "inputImageFee": {"amount": "0.015432", "free": 1}}
+      ]
+    }
+  ]
+}

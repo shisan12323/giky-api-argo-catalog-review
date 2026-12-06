@@ -1,0 +1,49 @@
+name: Verify Giky Argo template
+on: [push]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376
+      - name: Build the pinned upstream catalog with this workflow
+        run: |
+          git clone --quiet https://github.com/argoproj-labs/argo-workflows-catalog.git "$RUNNER_TEMP/argo-catalog"
+          cd "$RUNNER_TEMP/argo-catalog"
+          git checkout --quiet 8beca3c7c6fa4815801aa10f8b2e970394052588
+          target=templates/giky-catalog-review
+          mkdir -p "$target/tests"
+          cp "$GITHUB_WORKSPACE/manifests.yaml" "$GITHUB_WORKSPACE/icon.png" "$target/"
+          cp "$GITHUB_WORKSPACE/run-task.yaml" "$target/tests/"
+          make
+          grep -F 'giky-catalog-reviewModal' docs/index.html >/dev/null
+          mkdir -p "$GITHUB_WORKSPACE/generated/giky-catalog-review"
+          cp docs/index.html "$GITHUB_WORKSPACE/generated/"
+          cp docs/giky-catalog-review/icon.png "$GITHUB_WORKSPACE/generated/giky-catalog-review/"
+      - name: Run the synthetic workflow in disposable kind
+        env:
+          ARGO_VERSION: v4.1.6
+        run: |
+          test "$(kubectl config current-context | cut -d- -f1)" = kind
+          release="https://github.com/argoproj/argo-workflows/releases/download/$ARGO_VERSION"
+          curl --fail --silent --show-error --location "$release/argo-linux-amd64.gz" | gunzip > "$RUNNER_TEMP/argo"
+          chmod +x "$RUNNER_TEMP/argo"
+          kubectl create namespace argo
+          kubectl apply --server-side --namespace argo -f "$release/quick-start-minimal.yaml"
+          kubectl rollout status --namespace argo deployment/workflow-controller --timeout=300s
+          "$RUNNER_TEMP/argo" lint --offline manifests.yaml
+          kubectl apply --server-side --namespace argo -f manifests.yaml
+          run_name=$("$RUNNER_TEMP/argo" submit --namespace argo --output name run-task.yaml)
+          timeout 300s "$RUNNER_TEMP/argo" wait --namespace argo "$run_name"
+          test "$("$RUNNER_TEMP/argo" get --namespace argo --output json "$run_name" | jq -r .status.phase)" = Succeeded
+          "$RUNNER_TEMP/argo" logs --namespace argo "$run_name" | grep -F "Giky review output preserved the exact synthetic amount and pricing condition."
+          echo "Verified official catalog build and Argo v4.1.6 Kubernetes synthetic review."
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: generated-catalog-entry
+          path: generated/
